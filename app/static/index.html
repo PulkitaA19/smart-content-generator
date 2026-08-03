@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DevContent Studio | Groq Async Generator</title>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --card-bg: #1e293b;
+            --border: #334155;
+            --accent: #38bdf8;
+            --accent-hover: #0284c7;
+            --text: #f8fafc;
+            --text-muted: #94a3b8;
+            --code-bg: #0b1120;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+        body { background-color: var(--bg); color: var(--text); padding: 2rem 1rem; line-height: 1.6; }
+        .container { max-width: 1080px; margin: 0 auto; }
+
+        header { margin-bottom: 2rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 1.5rem; }
+        .badge { background: #0284c733; color: var(--accent); border: 1px solid var(--accent); padding: 0.25rem 0.6rem; border-radius: 9999px; font-size: 0.8rem; font-weight: 600; }
+
+        .layout-grid { display: grid; grid-template-columns: 1fr; gap: 2rem; }
+        @media (min-width: 860px) { .layout-grid { grid-template-columns: 440px 1fr; } }
+
+        .card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 10px; padding: 1.5rem; }
+        label { display: block; font-size: 0.85rem; font-weight: 600; color: var(--text-muted); margin-bottom: 0.4rem; text-transform: uppercase; letter-spacing: 0.05em; }
+        textarea, select, input { width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 0.75rem; border-radius: 6px; font-size: 0.95rem; margin-bottom: 1.25rem; outline: none; }
+        textarea:focus, select:focus, input:focus { border-color: var(--accent); }
+        textarea { min-height: 220px; font-family: monospace; resize: vertical; }
+
+        .btn-submit { width: 100%; background: var(--accent); color: #04101e; border: none; font-weight: 700; padding: 0.85rem; border-radius: 6px; cursor: pointer; transition: background 0.2s; font-size: 1rem; }
+        .btn-submit:hover { background: var(--accent-hover); color: #fff; }
+        .btn-submit:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        /* Polling Status Banner */
+        .status-banner { margin-top: 1rem; padding: 0.75rem; border-radius: 6px; font-size: 0.9rem; text-align: center; display: none; }
+        .status-queued { background: #3b82f622; border: 1px solid #3b82f6; color: #60a5fa; }
+        .status-running { background: #eab30822; border: 1px solid #eab308; color: #facc15; }
+        .status-failed { background: #ef444422; border: 1px solid #ef4444; color: #f87171; }
+
+        /* Tabs */
+        .tab-header { display: flex; gap: 0.5rem; border-bottom: 1px solid var(--border); margin-bottom: 1rem; }
+        .tab-btn { background: none; border: none; color: var(--text-muted); padding: 0.6rem 1rem; cursor: pointer; font-size: 0.95rem; font-weight: 600; border-bottom: 2px solid transparent; }
+        .tab-btn.active { color: var(--accent); border-color: var(--accent); }
+
+        .tab-pane { display: none; }
+        .tab-pane.active { display: block; }
+
+        .preview-box { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 1.5rem; min-height: 480px; max-height: 600px; overflow-y: auto; }
+        .preview-box pre { background: var(--code-bg); padding: 1rem; border-radius: 6px; overflow-x: auto; margin: 1rem 0; border: 1px solid var(--border); font-family: monospace; }
+        .preview-box h1, .preview-box h2, .preview-box h3 { margin: 1.2rem 0 0.5rem; color: #fff; }
+        .preview-box ul { margin-left: 1.5rem; margin-bottom: 1rem; }
+
+        .tweet-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; margin-bottom: 0.75rem; }
+        .copy-btn { float: right; background: var(--border); color: var(--text); border: none; padding: 0.35rem 0.75rem; border-radius: 4px; font-size: 0.8rem; cursor: pointer; }
+        .copy-btn:hover { background: var(--accent); color: #000; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <div>
+            <h2>⚡ DevContent Studio</h2>
+            <p style="color: var(--text-muted); font-size: 0.9rem;">Async Multi-Format Engine (FastAPI + Groq LPU)</p>
+        </div>
+        <span class="badge">Non-blocking 202 Polling</span>
+    </header>
+
+    <div class="layout-grid">
+        <!-- Left Input Panel -->
+        <div class="card">
+            <form id="genForm">
+                <label>Raw Notes, Logs or Code Snippet</label>
+                <textarea id="contentInput" required placeholder="Paste messy architecture notes, logs, or code..."></textarea>
+
+                <label>Topic Hint / Working Title</label>
+                <input type="text" id="hintInput" placeholder="e.g. Redis Cluster Architecture Migration">
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+                    <div>
+                        <label>Target Audience</label>
+                        <select id="audienceInput">
+                            <option value="senior">Senior Engineer</option>
+                            <option value="junior">Junior Developer</option>
+                            <option value="founder">Tech Founder</option>
+                            <option value="general">General Tech</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label>Writing Style</label>
+                        <select id="toneInput">
+                            <option value="engineering">Engineering</option>
+                            <option value="tutorial">Tutorial</option>
+                            <option value="opinionated">Opinionated</option>
+                            <option value="punchy">Punchy / Viral</option>
+                        </select>
+                    </div>
+                </div>
+
+                <button type="submit" id="submitBtn" class="btn-submit">Dispatch Async Job</button>
+            </form>
+
+            <div id="statusBanner" class="status-banner"></div>
+        </div>
+
+        <!-- Right Result Panel -->
+        <div class="card">
+            <div class="tab-header">
+                <button class="tab-btn active" onclick="switchTab('blogTab')">Blog (Markdown)</button>
+                <button class="tab-btn" onclick="switchTab('linkedinTab')">LinkedIn</button>
+                <button class="tab-btn" onclick="switchTab('twitterTab')">X / Twitter</button>
+                <button class="tab-btn" onclick="switchTab('summaryTab')">Key Takeaways</button>
+            </div>
+
+            <div id="blogTab" class="tab-pane active">
+                <button class="copy-btn" onclick="copyContent('rawBlog')">Copy Raw MD</button>
+                <div id="blogPreview" class="preview-box">
+                    <p style="color: var(--text-muted);">Dispatch an async generation job on the left to see live results rendered here.</p>
+                </div>
+                <textarea id="rawBlog" style="display:none;"></textarea>
+            </div>
+
+            <div id="linkedinTab" class="tab-pane">
+                <button class="copy-btn" onclick="copyContent('rawLinkedin')">Copy Post</button>
+                <div id="linkedinPreview" class="preview-box" style="white-space: pre-line;"></div>
+                <textarea id="rawLinkedin" style="display:none;"></textarea>
+            </div>
+
+            <div id="twitterTab" class="tab-pane">
+                <div id="twitterPreview" class="preview-box"></div>
+            </div>
+
+            <div id="summaryTab" class="tab-pane">
+                <div id="summaryPreview" class="preview-box"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let activeTaskId = null;
+    let pollingInterval = null;
+
+    function switchTab(tabId) {
+        document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+        document.querySelectorAll('.tab-pane').forEach(pane => pane.classList.remove('active'));
+        event.target.classList.add('active');
+        document.getElementById(tabId).classList.add('active');
+    }
+
+    function copyContent(elementId) {
+        const text = document.getElementById(elementId).value;
+        navigator.clipboard.writeText(text);
+        alert('Copied to clipboard!');
+    }
+
+    document.getElementById('genForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('submitBtn');
+        const banner = document.getElementById('statusBanner');
+
+        btn.disabled = true;
+        banner.style.display = 'block';
+        banner.className = 'status-banner status-queued';
+        banner.innerText = 'Submitting task (< 50ms expected response)...';
+
+        const payload = {
+            content: document.getElementById('contentInput').value,
+            topic_hint: document.getElementById('hintInput').value || null,
+            audience: document.getElementById('audienceInput').value,
+            tone: document.getElementById('toneInput').value,
+            preserve_code: true
+        };
+
+        try {
+            const res = await fetch('/api/v1/content/generate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            if (!res.ok) throw new Error('API submission failed.');
+
+            const data = await res.json();
+            activeTaskId = data.task_id;
+
+            banner.innerText = `Task [${activeTaskId.slice(0,8)}...] queued. Polling background worker...`;
+            banner.className = 'status-banner status-running';
+
+            startPolling(activeTaskId);
+        } catch (err) {
+            banner.className = 'status-banner status-failed';
+            banner.innerText = `Error: ${err.message}`;
+            btn.disabled = false;
+        }
+    });
+
+    function startPolling(taskId) {
+        if (pollingInterval) clearInterval(pollingInterval);
+
+        pollingInterval = setInterval(async () => {
+            try {
+                const res = await fetch(`/api/v1/content/tasks/${taskId}`);
+                if (!res.ok) return;
+
+                const task = await res.json();
+
+                if (task.status === 'success' && task.output) {
+                    clearInterval(pollingInterval);
+                    renderResults(task.output);
+
+                    const banner = document.getElementById('statusBanner');
+                    banner.style.display = 'none';
+                    document.getElementById('submitBtn').disabled = false;
+                } else if (task.status === 'failed') {
+                    clearInterval(pollingInterval);
+                    const banner = document.getElementById('statusBanner');
+                    banner.className = 'status-banner status-failed';
+                    banner.innerText = `Job failed: ${task.error || 'Unknown error'}`;
+                    document.getElementById('submitBtn').disabled = false;
+                }
+            } catch (err) {
+                console.error('Polling error', err);
+            }
+        }, 1000);
+    }
+
+    function renderResults(out) {
+        // Markdown Blog
+        document.getElementById('rawBlog').value = out.blog_markdown;
+        document.getElementById('blogPreview').innerHTML = marked.parse(out.blog_markdown);
+
+        // LinkedIn
+        document.getElementById('rawLinkedin').value = out.linkedin_summary;
+        document.getElementById('linkedinPreview').innerText = out.linkedin_summary;
+
+        // Twitter
+        const twitterBox = document.getElementById('twitterPreview');
+        twitterBox.innerHTML = out.x_thread.map((tweet, i) => `
+      <div class="tweet-card">
+        <span style="font-size: 0.8rem; color: var(--accent); font-weight: 700;">Tweet ${i+1}/${out.x_thread.length}</span>
+        <p style="margin-top: 0.4rem;">${tweet}</p>
+      </div>
+    `).join('');
+
+        // Summary
+        const summaryBox = document.getElementById('summaryPreview');
+        summaryBox.innerHTML = `<h3>${out.title}</h3><ul style="margin-top: 1rem;">${out.bullet_summary.map(b => `<li style="margin-bottom: 0.5rem;">${b}</li>`).join('')}</ul>`;
+    }
+</script>
+
+</body>
+</html>
